@@ -1,0 +1,13 @@
+# ความลับ ห้ามขึ้น git
+api/.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,79 @@
+# สั่ง docker compose up -d ได้เปล่าๆ ไม่ต้องมี flag
+#
+# compose แทนค่า ${VAR} จาก .env ที่อยู่ข้างไฟล์นี้เท่านั้น เปลี่ยนที่หาไม่ได้
+# ในเมื่อ .env ย้ายไปอยู่ api/ แล้ว ไฟล์นี้จึงแบ่งหน้าที่แบบนี้
+#   - ค่าที่โปรเซสข้างใน container ต้องรู้ ส่งผ่าน env_file ซึ่งชี้ path ไปไหนก็ได้
+#   - ค่าที่เป็นเรื่องการต่อ container เอง (port, image) อยู่ในไฟล์นี้พร้อม default
+#     เปลี่ยนชั่วคราวได้ด้วย API_PORT=5000 docker compose up -d
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sql_bootcamp
+    # รองรับ Mac Apple Silicon (M1-M4) ผ่านการจำลอง amd64; บน Windows/Intel ไม่มีผลเสีย
+    platform: linux/amd64
+    restart: unless-stopped
+    # MSSQL_SA_PASSWORD มาจากไฟล์นี้ ตัวแปรอื่นที่ติดมาด้วย SQL Server ไม่สนใจ
+    env_file: ./api/.env
+    environment:
+      ACCEPT_EULA: 'Y'
+    ports:
+      # พอร์ตฝั่ง host มีไว้ให้เครื่องมือบนเครื่องเรา ตัว api ต่อ sqlserver:1433 ในเน็ตเวิร์ก compose
+      # ถ้าเปลี่ยนพอร์ตนี้ ตอนรันแอปนอก container ต้องตั้ง DB_SERVER ให้ตรงด้วย
+      - '${MSSQL_HOST_PORT:-14330}:1433'
+    volumes:
+      - sql_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -Q "SELECT 1" || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  silo:
+    image: ${SILO_IMAGE:-pgsty/silo:RELEASE.2026-12-16T00-00-00Z-distroless}
+    container_name: silo_bootcamp
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    # image เป็น distroless ไม่มี shell จะเขียน healthcheck แบบ CMD-SHELL เองไม่ได้
+    # แต่ตัว image แถม healthcheck ของมันมาแล้ว (silo healthcheck ready) จึงรอ service_healthy ได้
+    # MINIO_ROOT_USER กับ MINIO_ROOT_PASSWORD มาจากไฟล์นี้
+    env_file: ./api/.env
+    ports:
+      - '${MINIO_API_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - silo_data:/data
+
+  api:
+    build: ./api
+    container_name: api_bootcamp
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+    # ฝั่งแอปรับชื่อ MSSQL_* กับ MINIO_* ได้อยู่แล้วผ่าน AliasChoices ไม่ต้องเขียนคีย์ซ้ำ
+    env_file: ./api/.env
+    environment:
+      # ทับเฉพาะสองค่าที่ต่างกันจริงเมื่ออยู่ในเน็ตเวิร์กของ compose
+      DB_SERVER: sqlserver,1433
+      STORAGE_ENDPOINT_URL: http://silo:9000
+      # inotify ไม่ข้ามจาก host มา container บน Windows ต้องให้ watchfiles วนเช็กเอง
+      WATCHFILES_FORCE_POLLING: 'true'
+    ports:
+      - '${API_PORT:-4201}:8000'
+    volumes:
+      # mount เฉพาะโค้ด ถ้า mount ./api ทั้งก้อนจะไปทับ /app/.venv ที่ uv sync สร้างไว้ใน image
+      - ./api/app:/app/app
+      - ./api/db:/app/db:ro
+    command:
+      ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload']
+
+volumes:
+  sql_data:
+  silo_data:

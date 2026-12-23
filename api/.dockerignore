@@ -1,0 +1,6 @@
+# venv ของ host ใช้กับ Linux ไม่ได้ ต้องให้ uv sync สร้างใหม่ใน image
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/

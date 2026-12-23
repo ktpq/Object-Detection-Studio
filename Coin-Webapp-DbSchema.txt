@@ -1,0 +1,12 @@
+Table Model
+id, name, base_name, description, fileKey(silo), status(ready, training, failed), createdAt, updatedAt,
+
+Table Model_setting
+id, model_id(1=>1), epochs=300, patience=50, imgsz=480, batch=8, workers=0, device=0, createdAt, updatedAt
+
+
+Table Model_image_category
+id, name, createdAt, updatedAt
+
+Table Model_image
+id model_id, image_category_id, fileKey, createdAt, updatedAt

@@ -1,0 +1,23 @@
+[project]
+name = "api"
+version = "0.1.0"
+description = "obj-detection API"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "boto3>=1.45.7",
+    "fastapi>=0.168.4",
+    "mssql-python>=1.20.0",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[tool.pytest.ini_options]
+# app ไม่ได้ถูกติดตั้งเป็นแพ็กเกจ ต้องบอก pytest ว่ารากโปรเจกต์อยู่ใน sys.path
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+]
